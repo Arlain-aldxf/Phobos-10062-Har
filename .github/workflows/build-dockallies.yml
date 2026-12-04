@@ -6,6 +6,9 @@ on:
     branches:
       - 'action-dockallies*'
 
+permissions:
+  contents: write
+
 env:
   SOLUTION_FILE_PATH: .
   BUILD_CONFIGURATION: Release
@@ -23,3 +26,17 @@ jobs:
         sln-path: ${{ env.SOLUTION_FILE_PATH }}
         build-config: ${{ env.BUILD_CONFIGURATION }}
         build-type: NIGHTLY
+
+    # 把编好的 dll 推回分支：这样不依赖 artifact 下载（GitHub 的匿名下载要登录）
+    - name: Publish dll back to branch
+      if: ${{ success() }}
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path build | Out-Null
+        Copy-Item 'Release/Phobos.dll' 'build/Phobos.dll' -Force
+        Copy-Item 'Release/Phobos.pdb' 'build/Phobos.pdb' -Force
+        git config user.name 'github-actions[bot]'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+        git add build/Phobos.dll build/Phobos.pdb
+        git commit -m "ci: built Phobos.dll [skip ci]"
+        git push

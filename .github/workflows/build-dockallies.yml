@@ -1,0 +1,25 @@
+name: build-dockallies
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'action-dockallies*'
+
+env:
+  SOLUTION_FILE_PATH: .
+  BUILD_CONFIGURATION: Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: false
+    - name: Build Phobos
+      uses: ./.github/actions/build-phobos
+      with:
+        sln-path: ${{ env.SOLUTION_FILE_PATH }}
+        build-config: ${{ env.BUILD_CONFIGURATION }}
+        build-type: NIGHTLY

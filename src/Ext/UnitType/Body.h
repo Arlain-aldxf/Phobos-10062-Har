@@ -23,6 +23,9 @@ public:
 	Nullable<double> HarvesterDumpRate;
 	Nullable<float> HarvesterDumpAmount;
 
+	// 0 = vanilla (own refineries only), 1 = own refineries first, allies as fallback, 2 = allied refineries only.
+	Valueable<int> DockAllies;
+
 	ValueableVector<AnimTypeClass*> OreGathering_Anims;
 	ValueableVector<int> OreGathering_Tiberiums;
 	ValueableVector<int> OreGathering_FramesPerDir;

@@ -37,6 +37,7 @@ void UnitTypeExt::LoadFromINIFile(CCINIClass* const pINI)
 	this->HarvesterLoadRate.Read(exINI, pSection, "HarvesterLoadRate");
 	this->HarvesterDumpRate.Read(exINI, pSection, "HarvesterDumpRate");
 	this->HarvesterDumpAmount.Read(exINI, pSection, "HarvesterDumpAmount");
+	this->DockAllies.Read(exINI, pSection, "DockAllies");
 
 	this->OreGathering_Anims.Read(exINI, pSection, "OreGathering.Anims");
 	this->OreGathering_Tiberiums.Read(exINI, pSection, "OreGathering.Tiberiums");
@@ -151,6 +152,7 @@ void UnitTypeExt::Serialize(T& Stm)
 		.Process(this->HarvesterLoadRate)
 		.Process(this->HarvesterDumpRate)
 		.Process(this->HarvesterDumpAmount)
+		.Process(this->DockAllies)
 		.Process(this->OreGathering_Anims)
 		.Process(this->OreGathering_Tiberiums)
 		.Process(this->OreGathering_FramesPerDir)

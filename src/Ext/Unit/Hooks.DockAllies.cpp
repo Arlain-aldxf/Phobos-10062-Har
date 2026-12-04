@@ -12,11 +12,15 @@
 //   4DEEAA  test eax, eax
 //   4DEEAC  je   0x4DF02F            ; no -> return 0 without searching anything
 //
-// That early exit means a unit whose Dock list contains no type its own house owns would never
-// reach the normal replacement point (0x4DF021). Two hooks therefore:
+// So two hooks:
+//   Hook A (0x4DF021): engine searched its own buildings for one type -> maybe replace with an ally.
+//   Hook B (0x4DEEAC): engine is about to bail out -> do the allied search ourselves.
 //
-//   Hook A (0x4DF021): engine searched and maybe found its own refinery -> replace with an ally one.
-//   Hook B (0x4DEEAC): engine is about to bail out -> do the allied search ourselves and return it.
+// IMPORTANT about tier 1: the engine calls this once per building type and then picks the nearest
+// among the results, comparing ITS OWN distance metric. Our distance is computed with
+// TechnoClass::DistanceFrom, which is not guaranteed to be on the same scale, so comparing our
+// result against the engine's would be unreliable. Tier 1 therefore answers a different question:
+// "does my own house have ANY usable dock building at all?" - if yes, we stay completely out of the way.
 //
 // UnitTypeExt::DockAllies: 0 = vanilla, 1 = own first / allies as fallback, 2 = allies only.
 
@@ -31,6 +35,24 @@ namespace
 		{
 			if (pType->Dock.GetItem(i) == pCandidate)
 				return true;
+		}
+
+		return false;
+	}
+
+	// Does the unit's own house own any building it could dock at?
+	bool HasOwnDockBuilding(UnitClass* pUnit)
+	{
+		if (!pUnit || !pUnit->Owner)
+			return false;
+
+		for (auto const pBuilding : pUnit->Owner->Buildings)
+		{
+			if (pBuilding && pBuilding->IsAlive && !pBuilding->InLimbo
+				&& DockListContains(pUnit->Type, pBuilding->Type))
+			{
+				return true;
+			}
 		}
 
 		return false;
@@ -95,8 +117,7 @@ DEFINE_HOOK(0x4DF021, UnitClass_FindDock_IncludeAlliedRefineries, 0x5)
 	if (!pTypeExt || pTypeExt->DockAllies <= 0)
 		return 0;
 
-	// Tier 1: keep the engine's own refinery whenever it found one.
-	if (pTypeExt->DockAllies != 2 && pBest)
+	if (pTypeExt->DockAllies == 1 && HasOwnDockBuilding(pUnit))
 		return 0;
 
 	double distance = 0.0;
@@ -113,19 +134,18 @@ DEFINE_HOOK(0x4DF021, UnitClass_FindDock_IncludeAlliedRefineries, 0x5)
 	return 0;
 }
 
-// Hook B: the engine found no building of this type under our own house and wants to bail out.
-// Returning 0 here is never correct because the branch decision lives in the stolen bytes,
+// Hook B: we own no building of this type and the engine wants to bail out.
+// Returning 0 is never correct here because the stolen bytes are the branch itself,
 // so every path returns an explicit address.
 DEFINE_HOOK(0x4DEEAC, UnitClass_FindDock_FallBackToAlliedRefineries, 0x6)
 {
 	enum
 	{
-		ContinueSearch = 0x4DEEB2, // engine result was non-zero: run its normal loop
+		ContinueSearch = 0x4DEEB2, // own house has this type: run the normal loop
 		ReturnZero = 0x4DF02F,     // give up for this type
-		ReturnBuilding = 0x4DF031  // return result already placed in EAX
+		ReturnBuilding = 0x4DF031  // return the building already placed in EAX
 	};
 
-	// EAX holds "does my house own a building of this type?" - non-zero means no bail-out.
 	if (R->EAX() != 0)
 		return ContinueSearch;
 
@@ -141,6 +161,10 @@ DEFINE_HOOK(0x4DEEAC, UnitClass_FindDock_FallBackToAlliedRefineries, 0x6)
 	auto const pTypeExt = UnitTypeExt::TryFetch(pUnit->Type);
 
 	if (!pTypeExt || pTypeExt->DockAllies <= 0)
+		return ReturnZero;
+
+	// Tier 1: if our own house has a dock of some other type, its result must win - stay out.
+	if (pTypeExt->DockAllies == 1 && HasOwnDockBuilding(pUnit))
 		return ReturnZero;
 
 	double distance = 0.0;

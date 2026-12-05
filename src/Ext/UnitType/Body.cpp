@@ -152,7 +152,6 @@ void UnitTypeExt::Serialize(T& Stm)
 		.Process(this->HarvesterLoadRate)
 		.Process(this->HarvesterDumpRate)
 		.Process(this->HarvesterDumpAmount)
-		.Process(this->DockAllies)
 		.Process(this->OreGathering_Anims)
 		.Process(this->OreGathering_Tiberiums)
 		.Process(this->OreGathering_FramesPerDir)
@@ -202,6 +201,7 @@ void UnitTypeExt::Serialize(T& Stm)
 		.Process(this->ExtraTurretCount)
 		.Process(this->ExtraTurretOffsets)
 		.Process(this->BurstPerTurret)
+		.Process(this->DockAllies)
 		;
 }
 

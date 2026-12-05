@@ -17,10 +17,9 @@
 //   Hook B (0x4DEEAC): engine is about to bail out -> do the allied search ourselves.
 //
 // IMPORTANT about tier 1: the engine calls this once per building type and then picks the nearest
-// among the results, comparing ITS OWN distance metric. Our distance is computed with
-// TechnoClass::DistanceFrom, which is not guaranteed to be on the same scale, so comparing our
-// result against the engine's would be unreliable. Tier 1 therefore answers a different question:
-// "does my own house have ANY usable dock building at all?" - if yes, we stay completely out of the way.
+// among the results. Tier 1 therefore answers a different question: "does my own house have ANY
+// usable dock building at all?" - if yes, we stay completely out of the way and the engine's own
+// result wins, so vanilla behaviour is preserved exactly.
 //
 // UnitTypeExt::DockAllies:
 //   0 - vanilla, own refineries only (default, zero effect)
@@ -28,8 +27,8 @@
 //   2 - allies first, fall back to own when no ally has a dock
 //   3 - allies only, never fall back to own (the unit idles when no ally has a dock)
 //
-// Tiers 1/2 are existence checks ("do I have any dock on that side?"), never a distance
-// comparison between our metric and the engine's - see the note in Hook A.
+// Tiers 1/2 are existence checks ("do I have any dock on that side?"), not distance comparisons
+// between candidates - see the note in Hook A.
 
 namespace
 {
@@ -113,6 +112,7 @@ DEFINE_HOOK(0x4DF021, UnitClass_FindDock_IncludeAlliedRefineries, 0x5)
 	GET(FootClass*, pFoot, ESI);
 	GET_STACK(BuildingTypeClass*, pSearchType, 0x40);
 	REF_STACK(BuildingClass*, pBest, 0x14);
+	auto const pDistanceOut = reinterpret_cast<int*>(R->EBX());
 
 	auto const pUnit = abstract_cast<UnitClass*>(pFoot);
 
@@ -135,17 +135,29 @@ DEFINE_HOOK(0x4DF021, UnitClass_FindDock_IncludeAlliedRefineries, 0x5)
 
 	if (!pAlliedBest)
 	{
-		// Tier 3 wants allies only, so drop the engine's own result and let the unit idle.
-		// Tiers 1 and 2 keep it as their fallback.
+		// Tier 3 wants allies only: drop the engine's own result, and make the distance the
+		// engine already wrote unusable so that it cannot win any comparison.
+		// Tiers 1 and 2 keep the engine's result as their fallback.
 		if (tier == 3)
+		{
 			pBest = nullptr;
+
+			if (pDistanceOut)
+				*pDistanceOut = INT32_MAX;
+		}
 
 		return 0;
 	}
 
 	pBest = pAlliedBest;
 
-	if (auto const pDistanceOut = reinterpret_cast<int*>(R->EBX()))
+	// The engine compares the results of different building types by squared 2D distance
+	// (0x5F6500 returns dx * dx + dy * dy). TechnoClass::DistanceFrom returns a distance to
+	// the building edge, which is much smaller than such a squared value. Writing it here is
+	// intentional: it makes an allied result win the cross-type comparison, which is exactly
+	// what tiers 2 and 3 ask for. Do not turn this into a squared distance without also
+	// rethinking the tier semantics.
+	if (pDistanceOut)
 		*pDistanceOut = static_cast<int>(distance);
 
 	return 0;

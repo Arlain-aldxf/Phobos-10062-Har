@@ -163,7 +163,8 @@ DEFINE_HOOK(0x4DF021, UnitClass_FindDock_IncludeAlliedRefineries, 0x5)
 	return 0;
 }
 
-// Hook B: we own no building of this type and the engine wants to bail out.
+// Hook B: the engine is about to give up on this building type (the house owns none of it),
+// or tier 3 wants to skip the own-house search entirely.
 // Returning 0 is never correct here because the stolen bytes are the branch itself,
 // so every path returns an explicit address.
 DEFINE_HOOK(0x4DEEAC, UnitClass_FindDock_FallBackToAlliedRefineries, 0x6)
@@ -175,25 +176,31 @@ DEFINE_HOOK(0x4DEEAC, UnitClass_FindDock_FallBackToAlliedRefineries, 0x6)
 		ReturnBuilding = 0x4DF031  // return the building already placed in EAX
 	};
 
-	if (R->EAX() != 0)
-		return ContinueSearch;
-
 	GET(FootClass*, pFoot, ESI);
 	GET_STACK(BuildingTypeClass*, pSearchType, 0x3C);
 	GET_STACK(int*, pDistanceOut, 0x48);
 
 	auto const pUnit = abstract_cast<UnitClass*>(pFoot);
+	const bool ownsType = R->EAX() != 0;
 
 	if (!pUnit || !pSearchType)
-		return ReturnZero;
+		return ownsType ? ContinueSearch : ReturnZero;
 
 	auto const pTypeExt = UnitTypeExt::TryFetch(pUnit->Type);
 
 	if (!pTypeExt || pTypeExt->DockAllies <= 0)
-		return ReturnZero;
+		return ownsType ? ContinueSearch : ReturnZero;
+
+	const int tier = pTypeExt->DockAllies;
+
+	// Tiers 1 and 2 leave a building of this type that the house owns to the engine search.
+	// Tier 3 wants an allied one even when the house has a building of this type, so the own
+	// search is skipped and the allied search below runs instead.
+	if (ownsType && tier != 3)
+		return ContinueSearch;
 
 	// Tier 1: if our own house has a dock of some other type, its result must win - stay out.
-	if (pTypeExt->DockAllies == 1 && HasOwnDockBuilding(pUnit))
+	if (tier == 1 && HasOwnDockBuilding(pUnit))
 		return ReturnZero;
 
 	double distance = 0.0;

@@ -22,7 +22,14 @@
 // result against the engine's would be unreliable. Tier 1 therefore answers a different question:
 // "does my own house have ANY usable dock building at all?" - if yes, we stay completely out of the way.
 //
-// UnitTypeExt::DockAllies: 0 = vanilla, 1 = own first / allies as fallback, 2 = allies only.
+// UnitTypeExt::DockAllies:
+//   0 - vanilla, own refineries only (default, zero effect)
+//   1 - own first, fall back to allies when the house has no own dock at all
+//   2 - allies first, fall back to own when no ally has a dock
+//   3 - allies only, never fall back to own (the unit idles when no ally has a dock)
+//
+// Tiers 1/2 are existence checks ("do I have any dock on that side?"), never a distance
+// comparison between our metric and the engine's - see the note in Hook A.
 
 namespace
 {
@@ -117,14 +124,24 @@ DEFINE_HOOK(0x4DF021, UnitClass_FindDock_IncludeAlliedRefineries, 0x5)
 	if (!pTypeExt || pTypeExt->DockAllies <= 0)
 		return 0;
 
-	if (pTypeExt->DockAllies == 1 && HasOwnDockBuilding(pUnit))
+	const int tier = pTypeExt->DockAllies;
+
+	// Tier 1: own first - stay completely out of the way while the house still has a dock.
+	if (tier == 1 && HasOwnDockBuilding(pUnit))
 		return 0;
 
 	double distance = 0.0;
 	auto const pAlliedBest = FindBestAlliedBuilding(pUnit, distance);
 
 	if (!pAlliedBest)
+	{
+		// Tier 3 wants allies only, so drop the engine's own result and let the unit idle.
+		// Tiers 1 and 2 keep it as their fallback.
+		if (tier == 3)
+			pBest = nullptr;
+
 		return 0;
+	}
 
 	pBest = pAlliedBest;
 
